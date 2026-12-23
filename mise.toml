@@ -1,0 +1,57 @@
+[tools]
+# 3.13 is the active default; the rest are installed for the tox matrix.
+python = ["3.13", "3.12", "3.14", "3.15"]
+# Pinned because the CI mise cache key hashes this file, not resolved versions.
+uv = "0.13.6"
+# pre-commit 4.7 needs Python 3.11+, also for the hook environments it creates.
+pre-commit = "4.7.0"
+
+[env]
+# uv sync creates .venv itself; mise only has to activate it.
+_.python.venv = { path = ".venv", create = false }
+# Tell uv to use mise's Pythons via PATH instead of installing its own.
+UV_PYTHON_PREFERENCE = "only-system"
+
+[tasks.bootstrap]
+description = "Install dependencies into .venv"
+run = "uv sync"
+
+[tasks.upgrade]
+description = "Upgrade all dependencies"
+run = "uv sync --upgrade"
+
+[tasks.lint]
+description = "Run pre-commit on all files"
+run = "pre-commit run --all-files"
+
+[tasks.check]
+description = "Run ruff and ty from uv.lock on the whole project"
+# Unlike `lint`, this also covers files git does not track yet.
+run = [
+  "uv run --locked ruff check .",
+  "uv run --locked ruff format --check .",
+  "uv run --locked ty check",
+]
+
+[tasks.test]
+description = "Run pytest with coverage"
+# Dev mode surfaces ResourceWarning, such as an unclosed file.
+env = { PYTHONDEVMODE = "1" }
+run = "uv run pytest --cov --cov-report=term"
+
+[tasks."test-browser"]
+description = "Run a page in Chromium under Daphne and under granian"
+# The default addopts deselect them; a later -m overrides it.
+run = "uv run --group server pytest -m browser"
+
+[tasks."test-all"]
+description = "Run the full Python/Django matrix via tox"
+# tox 4.67.14 removed tox.config.of_type._PLACE_HOLDER, which tox-gh-actions before 3.5.1 imports.
+run = "uvx --with tox-uv --with 'tox-gh-actions>=3.5.1' tox"
+
+[tasks.clean]
+description = "Remove caches, build artefacts, coverage"
+run = '''
+rm -rf htmlcov/ .coverage .coverage.* .pytest_cache/ .ruff_cache/ dist/ build/ .tox/ src/*.egg-info
+find . -type d -name __pycache__ -prune -exec rm -rf {} +
+'''

@@ -1,0 +1,138 @@
+[project]
+name = "django-static-bundle"
+description = "Native ES modules in development, one esbuild bundle after collectstatic. No Node.js."
+authors = [{ name = "Oliver Andrich", email = "oliver@andrich.me" }]
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["django", "staticfiles", "esbuild", "javascript", "asgi"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Operating System :: OS Independent",
+    "Topic :: Internet :: WWW/HTTP",
+    "Typing :: Typed",
+    "Environment :: Web Environment",
+    "Framework :: Django",
+    "Framework :: Django :: 5.2",
+    "Framework :: Django :: 6.0",
+    "Framework :: Django :: 6.1",
+]
+dynamic = ["version"]
+requires-python = ">=3.12"
+dependencies = [
+  # The oldest Django release with security support.
+  "django>=5.2",
+  # brotli writes the .br copies that collectstatic puts next to .gz and .zstd.
+  "servestatic[brotli]>=4.5.1",
+]
+
+[project.optional-dependencies]
+# The official esbuild binary, repackaged by a third party. Only collectstatic runs it.
+esbuild = ["esbuild-bin>=0.28.2"]
+
+[project.urls]
+Repository = "https://github.com/oliverandrich/django-static-bundle"
+Changelog = "https://github.com/oliverandrich/django-static-bundle/blob/main/CHANGELOG.md"
+
+[dependency-groups]
+dev = [
+    "django-stubs>=6.0.2",
+    "esbuild-bin>=0.28.2",
+    "playwright>=1.66.0",
+    "pytest-cov>=5.0.0",
+    "pytest-django>=4.14.0",
+    "pytest-randomly>=3.15.0",
+    "pytest-timeout>=2.3.1",
+    "pytest>=8.3.3",
+    "ruff>=0.17.6",
+    "ty>=1.1.0",
+]
+# The ASGI servers of tests/test_browser.py. mise run test-browser installs them.
+server = [
+    "daphne>=4.2.3",
+    "granian>=2.8.10",
+]
+
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "vcs"
+
+# hatchling falls back to .gitignore for file selection, so tracking the agent
+# instructions would otherwise ship them in every source release.
+[tool.hatch.build.targets.sdist]
+exclude = ["AGENTS.md", "CLAUDE.md"]
+
+# ty
+[tool.ty.terminal]
+# deprecated and unused-ignore-comment are warnings, and a warning alone exits 0.
+error-on-warning = true
+
+# Ruff
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+    "A",   # flake8-builtins
+    "ANN", # flake8-annotations: ty accepts any argument for an unannotated parameter
+    "ARG", # flake8-unused-arguments
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "DJ",  # flake8-django
+    "E",   # pycodestyle
+    "F",   # pyflakes
+    "FBT", # flake8-boolean-trap
+    "I",   # isort
+    "N",   # pep8-naming
+    "Q",   # flake8-quotes
+    "TID", # flake8-tidy-imports
+    "W",   # pycodestyle
+    "YTT", # flake8-2020
+]
+ignore = [
+    # Any is deliberate where it appears, e.g. the options Django passes to a storage
+    "ANN401",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["django_static_bundle"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*" = ["ANN", "ARG", "FBT"]
+
+# Pytest
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "tests.settings"
+# The package comes from the environment: editable from uv sync, the built wheel under tox.
+pythonpath = ["."]
+testpaths = ["tests"]
+timeout = 60
+# The browser tests need Chromium; `mise run test-browser` runs them.
+addopts = ["-m", "not browser"]
+markers = ["browser: runs a page in Chromium under Daphne and under granian"]
+
+# Coverage
+[tool.coverage.run]
+source = ["django_static_bundle"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 90
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if TYPE_CHECKING:",
+]
