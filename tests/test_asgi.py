@@ -124,6 +124,13 @@ def test_a_media_name_like_a_hashed_one_gets_no_long_cache(settings):
     assert headers["cache-control"] == "no-cache"
 
 
+def test_media_max_age_lets_a_browser_reuse_the_file():
+    application = wrap(django, media=True, media_max_age=3600)
+    _status, headers, _body = get(application, "/media/photo.jpg")
+    assert headers["cache-control"] == "max-age=3600"
+    assert "etag" in headers
+
+
 def test_an_upload_does_not_replace_another(settings):
     text = "text " * 100
     (settings.MEDIA_ROOT / "a.txt").write_text(text)

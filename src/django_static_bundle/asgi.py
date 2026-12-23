@@ -36,8 +36,9 @@ class _MediaASGI(ServeStaticASGI):
         headers = Headers()
         # Uploads arrive in any encoding, so the type names no charset.
         headers["Content-Type"] = self.media_types.get_type(path)
-        # Media names carry no hash. Browsers revalidate with the ETag.
-        headers["Cache-Control"] = "no-cache"
+        # Media names carry no hash. no-cache lets browsers store the file, but they send the ETag
+        # before each reuse.
+        headers["Cache-Control"] = f"max-age={self.max_age}" if self.max_age else "no-cache"
         # Media skips Django's middleware and its Content-Security-Policy. An SVG or HTML upload
         # could otherwise run script on the site's origin.
         headers["X-Content-Type-Options"] = "nosniff"
@@ -50,11 +51,19 @@ def _require(setting: str, empty: tuple[Any, ...]) -> None:
         raise ImproperlyConfigured(f"django_static_bundle.asgi.wrap() needs the setting {setting}.")
 
 
-def wrap(application: Any, *, media: bool = False, immutable: bool | None = None) -> Any:
+def wrap(
+    application: Any,
+    *,
+    media: bool = False,
+    media_max_age: int = 0,
+    immutable: bool | None = None,
+) -> Any:
     """Serve STATIC_ROOT, and with `media` MEDIA_ROOT, in front of `application`.
 
     Browsers keep a static file for good if its name carries a content hash, and revalidate every
     other. `immutable` replaces that test for a STATIC_URL that changes with every release.
+
+    Browsers revalidate a media file before each reuse, or after `media_max_age` seconds.
 
     A URL setting with a host, such as an S3 bucket, turns its part off. In DEBUG, `wrap()`
     returns `application` unchanged, so runserver and the URLconf serve the files.
@@ -75,6 +84,7 @@ def wrap(application: Any, *, media: bool = False, immutable: bool | None = None
             root=settings.MEDIA_ROOT,
             prefix=settings.MEDIA_URL,
             autorefresh=True,
+            max_age=media_max_age,
         )
     if not urlsplit(settings.STATIC_URL).netloc:
         _require("STATIC_ROOT", (None, ""))
