@@ -1,5 +1,15 @@
 # django-static-bundle
 
+[![Tests](https://img.shields.io/github/actions/workflow/status/oliverandrich/django-static-bundle/test.yml?branch=main)](https://github.com/oliverandrich/django-static-bundle/actions/workflows/test.yml)
+[![PyPI](https://img.shields.io/pypi/v/django-static-bundle.svg)](https://pypi.org/project/django-static-bundle/)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
+[![License](https://img.shields.io/pypi/l/django-static-bundle)](https://github.com/oliverandrich/django-static-bundle/blob/main/LICENSE)
+[![Django versions](https://img.shields.io/pypi/frameworkversions/django/django-static-bundle)](https://pypi.org/project/django-static-bundle/)
+[![Python versions](https://img.shields.io/pypi/pyversions/django-static-bundle)](https://pypi.org/project/django-static-bundle/)
+[![Downloads](https://static.pepy.tech/badge/django-static-bundle)](https://pepy.tech/project/django-static-bundle)
+[![Downloads/month](https://static.pepy.tech/badge/django-static-bundle/month)](https://pepy.tech/project/django-static-bundle)
+
 Write native ES modules and run them unbundled in development.
 `collectstatic` bundles them for production.
 There is no Node.js, no watcher and no new template tag.
@@ -51,6 +61,22 @@ Load the entry as a module. The tag is the same in development and in production
 <script type="module" src="{% static 'js/app.js' %}"></script>
 ```
 
+## Background
+
+The package comes from Django projects that run on [Granian](https://github.com/emmett-framework/granian) alone,
+without nginx or another file server behind the reverse proxy.
+
+- [WhiteNoise](https://github.com/evansd/whitenoise) served their static files from Python threads under ASGI.
+- Granian's own static file mount replaced it, but sent no `ETag` and no compressed files. Uploads were not served at all.
+- servestatic, a fork of WhiteNoise with ASGI support, closed these gaps.
+  It keeps the hashed names, the compression and the long cache lifetime.
+  Granian sends whole files itself, through the ASGI extension `pathsend`.
+- One of the projects then grew to about 25 native modules. Bundling them in `collectstatic` kept Node.js out.
+
+The package fits a project that runs on an ASGI server, writes its own JavaScript as native modules
+and wants neither a Node.js toolchain nor a separate file server.
+`wrap()` and the hashed names also work without a bundle.
+
 ## When it acts
 
 | Phase | `wrap()` | Storage |
@@ -101,7 +127,11 @@ Development never runs the bundle. Test the output of `collectstatic` in a brows
 `wrap(application, media=True)` also serves `MEDIA_ROOT` at `MEDIA_URL`.
 In development, add Django's [`static()` helper](https://docs.djangoproject.com/en/stable/howto/static-files/#serving-files-uploaded-by-a-user-during-development) to the URLconf instead.
 
-- A new upload is available at once. Responses carry an `ETag` and `no-cache`, so browsers revalidate.
+- A new upload is available at once.
+- Responses carry an `ETag` and `no-cache`. Browsers store the file and ask before each reuse.
+  An unchanged file costs a `304` response without a body.
+- `media_max_age=3600` lets browsers reuse a file for an hour without asking.
+  A file replaced under the same name then shows up to an hour late.
 - Responses carry `nosniff` and the policy `default-src 'none'; sandbox`, so an uploaded SVG or HTML file runs no script.
 - Responses carry no `Access-Control-Allow-Origin`.
 - Text files declare no charset, since uploads arrive in any encoding.
