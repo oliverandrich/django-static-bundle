@@ -31,7 +31,32 @@ uv add --group build "django-static-bundle[esbuild]"
 
 Only `collectstatic` needs the `build` group. Production runs without esbuild.
 
-Configure the storage in `settings.py`:
+Write the JavaScript as native modules in a static files directory. `app.js` is the entry, which imports the others:
+
+```js
+// static/js/app.js
+import { startClock } from "./clock.mjs";
+
+startClock(document.querySelector("#clock"));
+```
+
+```js
+// static/js/clock.mjs
+import { formatTime } from "./format.mjs";
+
+export function startClock(element) {
+  const tick = () => (element.textContent = formatTime(new Date()));
+  tick();
+  setInterval(tick, 1000);
+}
+```
+
+```js
+// static/js/format.mjs
+export const formatTime = (date) => date.toLocaleTimeString();
+```
+
+Configure the storage in `settings.py`. `bundle` names the entry, not the modules it imports:
 
 ```python
 STORAGES = {
@@ -45,7 +70,7 @@ STORAGES = {
 SERVESTATIC_KEEP_ONLY_HASHED_FILES = True
 ```
 
-`INSTALLED_APPS` needs no entry. Wrap the application in `asgi.py`:
+`INSTALLED_APPS` stays as it is. Wrap the application in `asgi.py`:
 
 ```python
 from django.core.asgi import get_asgi_application
@@ -55,11 +80,20 @@ from django_static_bundle.asgi import wrap
 application = wrap(get_asgi_application())
 ```
 
-Load the entry as a module. The tag is the same in development and in production:
+Load only the entry in the template:
 
-```html
+```html+django
+{% load static %}
+<p id="clock"></p>
 <script type="module" src="{% static 'js/app.js' %}"></script>
 ```
+
+The template stays the same, but the browser loads different files:
+
+| | Requests |
+|---|---|
+| Development | `js/app.js`, `js/clock.mjs` and `js/format.mjs`, as you wrote them |
+| Production, after `collectstatic` | one minified file with all three, such as `js/app.c723b71c677a.js` |
 
 ## Background
 
@@ -87,6 +121,8 @@ and wants neither a Node.js toolchain nor a separate file server.
 
 ## Storage options
 
+Set them in `settings.py`, under `OPTIONS` of the `staticfiles` storage:
+
 | Option | Default | Meaning |
 |---|---|---|
 | `bundle` | `[]` | The entry scripts, by their names below `STATIC_URL`. Without entries, esbuild never runs. |
@@ -94,6 +130,23 @@ and wants neither a Node.js toolchain nor a separate file server.
 | `esbuild` | `None` | The path of an esbuild binary. By default, the package `esbuild-bin` provides it. |
 
 `collectstatic` stops with an error if an entry does not exist, esbuild is missing or a build fails.
+
+[esbuild-bin](https://pypi.org/project/esbuild-bin/) repackages the official binary and is not part of the esbuild project.
+Set `esbuild` to use a binary from another source.
+
+## Arguments of `wrap()`
+
+Pass them in `asgi.py`:
+
+```python
+application = wrap(get_asgi_application(), media=True, media_max_age=3600)
+```
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `media` | `False` | Also serves `MEDIA_ROOT` at `MEDIA_URL`. See [Media](#media). |
+| `media_max_age` | `0` | The seconds a browser reuses a media file without asking. With `0`, it asks before each reuse. |
+| `immutable` | `None` | Whether browsers keep every static file for good. With `None`, the content hash in the name decides. See [Caching](#caching). |
 
 ## Caching
 
@@ -104,9 +157,6 @@ and wants neither a Node.js toolchain nor a separate file server.
 
 Below a path prefix, set `FORCE_SCRIPT_NAME` or start `STATIC_URL` and `MEDIA_URL` with the prefix.
 The server must pass on the full path.
-
-[esbuild-bin](https://pypi.org/project/esbuild-bin/) repackages the official binary and is not part of the esbuild project.
-Set `esbuild` to use a binary from another source.
 
 ## Writing the JavaScript
 
@@ -130,7 +180,7 @@ In development, add Django's [`static()` helper](https://docs.djangoproject.com/
 - A new upload is available at once.
 - Responses carry an `ETag` and `no-cache`. Browsers store the file and ask before each reuse.
   An unchanged file costs a `304` response without a body.
-- `media_max_age=3600` lets browsers reuse a file for an hour without asking.
+- With `wrap(application, media=True, media_max_age=3600)`, browsers reuse a file for an hour without asking.
   A file replaced under the same name then shows up to an hour late.
 - Responses carry `nosniff` and the policy `default-src 'none'; sandbox`, so an uploaded SVG or HTML file runs no script.
 - Responses carry no `Access-Control-Allow-Origin`.
