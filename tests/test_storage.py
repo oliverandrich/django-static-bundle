@@ -20,9 +20,11 @@ class Project:
 
     def __init__(self, settings, source, root):
         self.settings, self.source, self.root = settings, source, root
+
         settings.DEBUG = False
         settings.STATIC_ROOT = root
         settings.STATICFILES_DIRS = [source]
+
         self.options(bundle=["js/app.js"])
         self.write("js/app.js", 'import { part } from "./part.mjs";\npart();\n')
         self.write("js/part.mjs", 'export const part = () => alert("first");\n')
@@ -63,12 +65,15 @@ def test_modules_import_hashed_names_in_every_copy(project):
     comment = f"// {'part ' * 200}\n"
     project.write("js/part.mjs", f'{comment}export {{ part }} from "./deep/other.mjs";\n')
     project.write("js/deep/other.mjs", "export const part = 1;\n")
+
     project.collect()
+
     for name, target in (("js/app.js", "part"), ("js/part.mjs", "deep/other")):
         module = project.collected(name)
         found = re.search(rf'from "(\./{target}\.[0-9a-f]{{12}}\.mjs)"', module.read_text())
         assert found, module.read_text()
         assert (module.parent / found[1]).is_file()
+
     # The compressed copy holds the rewritten module, not the source.
     compressed = module.with_name(f"{module.name}.gz")
     assert gzip.decompress(compressed.read_bytes()) == module.read_bytes()
@@ -97,6 +102,7 @@ def test_every_form_of_import_gets_the_hashed_name(project, statement):
     project.options()
     project.write("js/app.js", statement)
     project.collect()
+
     module = project.collected().read_text()
     assert re.search(r"""["']\./part\.[0-9a-f]{12}\.mjs["']""", module), module
     assert "./part.mjs" not in module
@@ -126,6 +132,7 @@ def test_an_import_in_a_string_or_comment_stays(project, text, options):
     project.write("js/app.js", f'{text}import "./part.mjs";\nalert("app");\n')
     project.write("js/part.mjs", f'{text}alert("part");\n')
     project.collect()
+
     if not options:
         assert text in project.collected().read_text()
         assert text in project.collected("js/part.mjs").read_text()
@@ -137,7 +144,9 @@ def test_a_long_chain_of_modules_gets_hashed_names(project):
     for i in range(12):
         project.write(f"js/m{i}.mjs", f'import "./m{i + 1}.mjs";\n')
     project.write("js/m12.mjs", "alert(1);\n")
+
     project.collect()
+
     module = project.collected()
     for _ in range(13):
         found = re.search(r'"\./(.+)"', module.read_text())
@@ -208,6 +217,7 @@ def test_every_entry_becomes_a_bundle_of_its_own(project):
     project.options(bundle=["js/app.js", "js/admin.js"])
     project.write("js/admin.js", 'import { part } from "./part.mjs";\npart("admin");\n')
     project.collect()
+
     assert "first" in project.collected("js/app.js").read_text()
     admin = project.collected("js/admin.js").read_text()
     assert "first" in admin
@@ -231,13 +241,16 @@ def test_the_banner_starts_the_bundle(project):
 
 def test_a_run_after_a_failed_one_bundles_the_current_modules(project):
     broken = project.write("broken.css", "a { background: url(missing.png) }")
+
     # Django before 6.1 raises the storage's error itself.
     with pytest.raises((CommandError, MissingFileError)):
         project.collect()
+
     broken.unlink()
     (project.root / "broken.css").unlink()
     project.rewrite("js/part.mjs", 'export const part = () => alert("second");\n')
     project.collect()
+
     assert "second" in project.collected().read_text()
 
 
@@ -247,9 +260,12 @@ def test_linked_files_are_bundled_and_their_sources_stay(project, tmp_path):
     (package / "package").mkdir(parents=True)
     (package / "package/other.mjs").write_text('alert("other");\n')
     project.settings.STATICFILES_DIRS = [project.source, package]
+
     source = 'import "../package/other.mjs";\nimport { part } from "./part.mjs";\npart();\n'
     entry = project.write("js/app.js", source)
+
     project.collect(link=True)
+
     script = project.collected().read_text()
     assert "first" in script
     assert "other" in script

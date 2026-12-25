@@ -36,13 +36,16 @@ class _MediaASGI(ServeStaticASGI):
         headers = Headers()
         # Uploads arrive in any encoding, so the type names no charset.
         headers["Content-Type"] = self.media_types.get_type(path)
+
         # Media names carry no hash. no-cache lets browsers store the file, but they send the ETag
         # before each reuse.
         headers["Cache-Control"] = f"max-age={self.max_age}" if self.max_age else "no-cache"
+
         # Media skips Django's middleware and its Content-Security-Policy. An SVG or HTML upload
         # could otherwise run script on the site's origin.
         headers["X-Content-Type-Options"] = "nosniff"
         headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+
         return StaticFile(path, headers.items())
 
 
@@ -68,16 +71,20 @@ def wrap(
     A URL setting with a host, such as an S3 bucket, turns its part off. In DEBUG, `wrap()`
     returns `application` unchanged, so runserver and the URLconf serve the files.
     """
+
     if settings.DEBUG:
         return application
+
     if settings.FORCE_SCRIPT_NAME:
         # Django caches a relative STATIC_URL with the prefix of the first access, which is here.
         set_script_prefix(settings.FORCE_SCRIPT_NAME)
+
     if media and not urlsplit(settings.MEDIA_URL).netloc:
         # Django's defaults are empty: they would serve the working directory at the site's root.
         # Django reads an empty MEDIA_URL as the script prefix.
         _require("MEDIA_ROOT", (None, ""))
         _require("MEDIA_URL", (None, "/", get_script_prefix()))
+
         # Uploads arrive while the process runs, so autorefresh looks the file up per request.
         application = _MediaASGI(
             application,
@@ -86,6 +93,7 @@ def wrap(
             autorefresh=True,
             max_age=media_max_age,
         )
+
     if not urlsplit(settings.STATIC_URL).netloc:
         _require("STATIC_ROOT", (None, ""))
         application = ServeStaticASGI(
@@ -96,4 +104,5 @@ def wrap(
             # None leaves servestatic's test for 12 hex digits before the extension.
             immutable_file_test=None if immutable is None else lambda _path, _url: immutable,
         )
+
     return application
