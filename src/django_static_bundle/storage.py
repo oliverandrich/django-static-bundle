@@ -69,6 +69,7 @@ class HashedStaticFilesStorage(CompressedManifestStaticFilesStorage):
     ) -> None:
         if isinstance(bundle, str):
             raise ImproperlyConfigured('The storage option "bundle" must be a list of names.')
+
         # The finders join names with the separator of the system.
         self.bundle = tuple(os.path.normpath(entry) for entry in bundle)
         self.banner = banner
@@ -91,10 +92,13 @@ class HashedStaticFilesStorage(CompressedManifestStaticFilesStorage):
         if self.bundle and not options.get("dry_run"):
             if missing := [entry for entry in self.bundle if entry not in paths]:
                 raise CommandError(f"No static file to bundle: {', '.join(missing)}")
+
             bundles, bundled = self._bundles()
+
             # Django hashes the file it finds here instead of the collected entry, which stays as
             # it is: a bundle in its place would count as up to date after a failed run.
             paths = paths | {entry: (bundles, entry) for entry in self.bundle}
+
         for name, hashed_name, processed in super().post_process(paths, **options):
             # Django gives up on modules that import each other, as they have no stable hash.
             # The bundle contains them and needs none.
@@ -107,6 +111,7 @@ class HashedStaticFilesStorage(CompressedManifestStaticFilesStorage):
 
         Every module they import is collected by now.
         """
+
         esbuild = self.esbuild or self._packaged_esbuild()
         storage = InMemoryStorage()
         bundled: set[str] = set()
@@ -114,6 +119,7 @@ class HashedStaticFilesStorage(CompressedManifestStaticFilesStorage):
             script, modules = self._build(esbuild, entry)
             storage.save(entry, ContentFile(script))
             bundled |= modules
+
         return storage, bundled
 
     def _packaged_esbuild(self) -> str:
@@ -129,10 +135,12 @@ class HashedStaticFilesStorage(CompressedManifestStaticFilesStorage):
 
     def _build(self, esbuild: str | os.PathLike[str], entry: str) -> tuple[bytes, set[str]]:
         """Return the bundle of `entry` and the names of the modules it contains."""
+
         binary = os.fspath(esbuild)
         # esbuild runs in STATIC_ROOT, so that it names the modules as Django does.
         if os.path.dirname(binary):
             binary = os.path.abspath(binary)
+
         command = [
             binary,
             f"./{entry}",
@@ -148,9 +156,11 @@ class HashedStaticFilesStorage(CompressedManifestStaticFilesStorage):
         ]
         if self.banner:
             command.append(f"--banner:js={self.banner}")
+
         with tempfile.TemporaryDirectory() as directory:
             script, metafile = Path(directory, "bundle.js"), Path(directory, "meta.json")
             command += [f"--outfile={script}", f"--metafile={metafile}"]
+
             # esbuild writes its warnings and errors to stderr, which the terminal shows.
             try:
                 subprocess.run(command, check=True, cwd=self.location)
@@ -158,6 +168,7 @@ class HashedStaticFilesStorage(CompressedManifestStaticFilesStorage):
                 raise CommandError(f"Cannot run esbuild at {esbuild}: {error.strerror}") from error
             except subprocess.CalledProcessError as error:
                 raise CommandError(f"esbuild could not bundle {entry}.") from error
+
             meta = json.loads(metafile.read_text(encoding="utf-8"))
             if len(meta["outputs"]) > 1:
                 raise CommandError(f"{entry} imports CSS, which a script cannot contain.")

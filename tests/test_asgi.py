@@ -13,6 +13,7 @@ HASHED = "app.0123456789ab.js"
 
 async def django(scope, receive, send):
     """Stands in for Django: every request servestatic passes on gets a 418."""
+
     await send({"type": "http.response.start", "status": 418, "headers": []})
     await send({"type": "http.response.body", "body": b""})
 
@@ -31,11 +32,13 @@ def get(application, path, headers=(), extensions=None):
             "headers": [(name.encode(), value.encode()) for name, value in headers],
             "extensions": extensions or {},
         }
+
         communicator = ApplicationCommunicator(application, scope)
         await communicator.send_input({"type": "http.request", "body": b""})
         start = await communicator.receive_output()
         body = await communicator.receive_output()
         await communicator.wait()
+
         sent = {name.decode(): value.decode() for name, value in start["headers"]}
         return start["status"], sent, body
 
@@ -48,13 +51,17 @@ def files(settings, tmp_path):
     settings.STATIC_ROOT = tmp_path / "static"
     settings.MEDIA_ROOT = tmp_path / "media"
     settings.MEDIA_URL = "/media/"
+
     settings.STATIC_ROOT.mkdir()
     settings.MEDIA_ROOT.mkdir()
+
     (settings.STATIC_ROOT / HASHED).write_text("script")
     (settings.STATIC_ROOT / f"{HASHED}.br").write_bytes(b"brotli")
     (settings.MEDIA_ROOT / "photo.jpg").write_bytes(b"jpeg")
     (tmp_path / "secret.txt").write_text("secret")
+
     yield
+
     clear_script_prefix()
 
 
@@ -111,8 +118,10 @@ def test_an_upload_after_the_start_is_served_and_revalidated(settings):
     (settings.MEDIA_ROOT / "upload.jpg").write_bytes(b"jpeg")
     status, headers, _body = get(application, "/media/upload.jpg")
     assert status == 200
+
     # Without the header, a browser may reuse the file for a tenth of its age.
     assert headers["cache-control"] == "no-cache"
+
     match = [("if-none-match", headers["etag"])]
     assert get(application, "/media/upload.jpg", match)[0] == 304
 
@@ -136,9 +145,11 @@ def test_an_upload_does_not_replace_another(settings):
     (settings.MEDIA_ROOT / "a.txt").write_text(text)
     (settings.MEDIA_ROOT / "a.txt.gz").write_bytes(b"other")
     application = wrap(django, media=True)
+
     _status, headers, body = get(application, "/media/a.txt", [("accept-encoding", "gzip")])
     assert "content-encoding" not in headers
     assert body["body"] == text.encode()
+
     status, _headers, body = get(application, "/media/a.txt.gz")
     assert status == 200
     assert body["body"] == b"other"
@@ -155,8 +166,10 @@ def test_only_a_media_path_looks_up_a_file(monkeypatch):
     paths = []
     monkeypatch.setattr(ServeStaticBase, "find_file", lambda _self, path: paths.append(path))
     application = wrap(django, media=True)
+
     get(application, "/page/")
     get(application, "/media/photo.jpg")
+
     assert paths == ["/media/photo.jpg"]
 
 
