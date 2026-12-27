@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### 🐛 Bug Fixes
+- **`wrap(media=True)` works with servestatic 4.5.2.**
+  Every media request raised a `TypeError` there.
+
 ## 0.1.0 (2026-12-23)
 
 ### 🚀 Features

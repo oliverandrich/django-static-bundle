@@ -32,6 +32,8 @@ class _MediaASGI(ServeStaticASGI):
         path: str,
         url: str,  # noqa: ARG002
         stat_cache: Any = None,  # noqa: ARG002
+        # servestatic 4.5.2 limits compressed variants to this directory; media has none.
+        root: Any = None,  # noqa: ARG002
     ) -> StaticFile:
         headers = Headers()
         # Uploads arrive in any encoding, so the type names no charset.
