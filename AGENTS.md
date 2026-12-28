@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Guidance for coding agents and contributors. Development setup and commit conventions are in
-[CONTRIBUTING.md](CONTRIBUTING.md). README.md documents the behavior for users.
+[CONTRIBUTING.md](CONTRIBUTING.md). `docs/` documents the behavior for users.
 
 ## Package layout
 
@@ -12,6 +12,17 @@ src/django_static_bundle/
 ```
 
 `tests/test_browser.py` runs the page in `tests/site/` in Chromium, under Daphne and under granian.
+
+## Docs
+
+`docs/` builds with [Zensical](https://zensical.org) on Read the Docs.
+`nav` in `zensical.toml` groups the pages; add a new page there.
+`docs/index.md` includes the README, `docs/changelog.md` includes CHANGELOG.md.
+The README stays a short entry: features, quickstart, links. Details belong in a guide.
+Its links point to Read the Docs, so they work on GitHub and PyPI.
+`mise run build-docs` builds with `--strict`, as the CI job does. It fails on a broken link or anchor.
+It does not report a list without a blank line above it, or nested list content without four spaces.
+Look at the rendered page for those.
 
 ## Invariants
 
