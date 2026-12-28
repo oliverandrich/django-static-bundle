@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### 📚 Documentation
+- **The documentation moved from the README to [Read the Docs](https://django-static-bundle.readthedocs.io/).**
+
 ## 0.1.1 (2026-12-27)
 
 ### 🐛 Bug Fixes

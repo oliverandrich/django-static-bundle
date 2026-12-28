@@ -36,6 +36,7 @@ dependencies = [
 esbuild = ["esbuild-bin>=0.28.2"]
 
 [project.urls]
+Documentation = "https://django-static-bundle.readthedocs.io/"
 Repository = "https://github.com/oliverandrich/django-static-bundle"
 Changelog = "https://github.com/oliverandrich/django-static-bundle/blob/main/CHANGELOG.md"
 
@@ -56,6 +57,11 @@ dev = [
 server = [
     "daphne>=4.2.3",
     "granian>=2.8.10",
+]
+# mise run build-docs and Read the Docs install only this group.
+docs = [
+    # Exact, because Zensical is in beta. Dependabot proposes updates.
+    "zensical==0.1.8",
 ]
 
 [build-system]
